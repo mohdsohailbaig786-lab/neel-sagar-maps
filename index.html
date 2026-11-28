@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neel Sagar Maps: motion graphics hub</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#0B2A3C;--mint:#E8F6F3;--teal:#1FB3A6;--gold:#F2C94C;--bg:#E8F6F3;--ink:#0B2A3C;--muted:#3F6172;--card:#FFFFFF;--line:rgba(11,42,60,.18);--accent:#0F7F75}
+@media (prefers-color-scheme:dark){:root{--bg:#0B2A3C;--ink:#E8F6F3;--muted:#A9CBC6;--card:#0F3347;--line:rgba(232,246,242,.18);--accent:#1FB3A6}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 16px 40px}
+h1{margin:6px 0 0;font:700 clamp(36px,6vw,56px)/1.05 Oswald,"Arial Narrow",Impact,sans-serif;text-transform:uppercase;letter-spacing:.02em}
+.eyebrow{margin:0;font:600 12px/1.3 Inter,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.lead{margin:10px 0 0;max-width:60ch;color:var(--muted)}
+.grid{margin-top:24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.card{display:flex;flex-direction:column;gap:6px;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);text-decoration:none;min-height:44px}
+.card:hover{border-color:var(--accent)}
+.card:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.card .k{font:600 12px/1.3 Inter,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.card .t{font:700 22px/1.2 Oswald,"Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.02em}
+.card .d{color:var(--muted);font-size:14px}
+.card .go{margin-top:auto;padding-top:8px;font:600 14px Inter,sans-serif;color:var(--accent)}
+.note{margin-top:22px;font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <p class="eyebrow">Neel Sagar Maps</p>
+  <h1>Motion graphics of maps</h1>
+  <p class="lead">Animated maps, one page per part. Open a part, tap any plate to see it large.</p>
+  <section class="grid" aria-label="Parts">
+    <a class="card" href="maps-part-1.html"><span class="k">Part 1</span><span class="t">Maps Part 1</span><span class="d">The first set of animated maps.</span><span class="go">Open part 1</span></a>
+    <a class="card" href="maps-part-2.html"><span class="k">Part 2</span><span class="t">Maps Part 2</span><span class="d">The second set of animated maps.</span><span class="go">Open part 2</span></a>
+    <a class="card" href="maps-part-3.html"><span class="k">Part 3</span><span class="t">Maps Part 3</span><span class="d">The third set of animated maps.</span><span class="go">Open part 3</span></a>
+    <a class="card" href="maps-part-4.html"><span class="k">Part 4 · Effects #151 to #200</span><span class="t">Maps Part 4</span><span class="d">Fifty animated maps: sketch, parchment, blueprint, neon, poster, paper-cut, isometric, low-poly, watercolor, halftone, night city, jungle and reef.</span><span class="go">Open part 4</span></a>
+  </section>
+  <p class="note">Every map is an invented shape. No real places, no map tiles and no outside data.</p>
+</main>
+</body>
+</html>
