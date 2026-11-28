@@ -1,0 +1,1266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="hyv-type" content="website">
+<meta name="hyv-layout" content="full">
+<meta name="hyv-look" content="own">
+<meta name="color-scheme" content="light dark">
+<title>Maps Part 3: Globes and world-scale maps</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Oswald:wght@500;600&family=Playfair+Display:wght@600;800&display=swap" rel="stylesheet">
+<style>
+/* Concept: a world atlas drawn in ink on sea glass. Navy and teal carry the chrome,
+   gold marks each tile number, and every map is a made-up world of blob land. */
+:root{
+  --navy:#0B2A3C; --light:#E8F6F3; --accent:#1FB3A6; --gold:#F2C94C;
+  --bg:#E8F6F3; --surface:#FFFFFF; --ink:#0B2A3C; --muted:#3E6373; --line:#C4E2DC;
+  --accent-ink:#0F7A70; --pressed:#0B2A3C; --pressed-ink:#E8F6F3;
+  --font-display:"Playfair Display", Georgia, serif;
+  --font-label:"Oswald", "Arial Narrow", sans-serif;
+  --font-text:"Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-hyv-theme="light"]){
+    --bg:#071C28; --surface:#0E3144; --ink:#E8F6F3; --muted:#A9CFC8; --line:#1B4A5E;
+    --accent-ink:#5FD6CB; --pressed:#1FB3A6; --pressed-ink:#041520;
+  }
+}
+:root[data-hyv-theme="dark"]{
+  --bg:#071C28; --surface:#0E3144; --ink:#E8F6F3; --muted:#A9CFC8; --line:#1B4A5E;
+  --accent-ink:#5FD6CB; --pressed:#1FB3A6; --pressed-ink:#041520;
+}
+*{box-sizing:border-box}
+html{font-size:clamp(16px, calc(13px + .3vw), 19px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-text);line-height:1.55;-webkit-text-size-adjust:100%}
+.wrap{width:min(100% - 40px, max(1200px, 70vw));margin-inline:auto}
+a{color:var(--accent-ink)}
+
+.hero{background:var(--navy);color:var(--light);padding:6px 0 26px;border-bottom:4px solid var(--accent)}
+.back{display:inline-flex;align-items:center;min-height:44px;margin-top:10px;font:600 14px/1 var(--font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--light);text-decoration:none;border:1px solid rgba(232,246,243,.45);padding:0 16px;border-radius:999px}
+.back:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.eyebrow{font:500 14px/1.3 var(--font-label);letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin:24px 0 8px}
+.hero h1{font:800 clamp(2.1rem, 1.5rem + 2.6vw, 3.4rem)/1.05 var(--font-display);margin:0 0 14px;color:var(--light);text-wrap:balance}
+.lead{max-width:62ch;margin:0;color:rgba(232,246,243,.9)}
+
+.bar{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--line)}
+.bar .wrap{display:grid;gap:10px;padding:12px 0}
+.chips,.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip,.ctrl{min-height:44px;padding:0 14px;font:600 14px/1 var(--font-label);letter-spacing:.06em;text-transform:uppercase;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.chip[aria-pressed="true"],.ctrl[aria-pressed="true"]{background:var(--pressed);color:var(--pressed-ink);border-color:var(--pressed)}
+.chip:focus-visible,.ctrl:focus-visible,.tile:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.count{font:600 14px/1.2 var(--font-label);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-variant-numeric:tabular-nums;padding-right:4px}
+
+main.wrap{padding-bottom:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:14px;padding:22px 0 8px}
+.tile{display:block;min-width:0;width:100%;padding:8px;font:inherit;text-align:left;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:12px;cursor:pointer}
+.tile[hidden]{display:none}
+.tile:hover{border-color:var(--accent)}
+.tile canvas{display:block;width:100%;height:auto;border-radius:8px;background:var(--bg)}
+.cap{display:flex;align-items:flex-start;gap:8px;margin-top:9px;min-width:0}
+.num{flex:none;font:600 13px/1 var(--font-label);letter-spacing:.04em;background:var(--gold);color:var(--navy);padding:6px 8px;border-radius:999px;font-variant-numeric:tabular-nums}
+.capTxt{display:block;min-width:0}
+.name{display:block;font:600 15px/1.3 var(--font-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.src{display:block;font:500 12px/1.4 var(--font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.empty{display:none;padding:30px 0;color:var(--muted)}
+
+.big{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(3,14,22,.72)}
+.big.open{display:flex}
+.bigbox{width:min(100%, 940px);max-height:100%;overflow:auto;padding:14px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px}
+.bighead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.bighead h2{margin:0;font:800 1.4rem/1.2 var(--font-display);min-width:0}
+.bigbox canvas{display:block;width:100%;height:auto;border-radius:10px;background:var(--bg)}
+.bigbox p{margin:12px 2px 0;color:var(--muted)}
+
+.foot{border-top:1px solid var(--line);margin-top:26px;padding:20px 0 40px;color:var(--muted);font-size:14px}
+
+@media (min-width:640px){
+  .grid{grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:18px}
+}
+@media (min-width:900px){
+  .grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+  .bar .wrap{grid-template-columns:1fr auto;align-items:center}
+}
+@media (min-width:1200px){
+  .grid{grid-template-columns:repeat(5,1fr)}
+}
+@media (prefers-reduced-motion: reduce){
+  *{transition:none!important;animation:none!important}
+}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <a class="back" href="index.html">&larr; Back to hub</a>
+    <p class="eyebrow">Neel Sagar &middot; Maps Part 3 &middot; #101 to #150</p>
+    <h1>Globes and world-scale maps</h1>
+    <p class="lead">Fifty effects, numbered #101 to #150, drawn in code. The land is made-up blobs, not real geography, and nothing loads from outside this page. Tap any tile to see it large.</p>
+  </div>
+</header>
+
+<nav class="bar" aria-label="Filter and controls">
+  <div class="wrap">
+    <div class="chips" role="group" aria-label="Filter by kind">
+      <button class="chip" type="button" data-cat="All" aria-pressed="true">All</button>
+      <button class="chip" type="button" data-cat="Globe" aria-pressed="false">Globe</button>
+      <button class="chip" type="button" data-cat="Flat map" aria-pressed="false">Flat map</button>
+      <button class="chip" type="button" data-cat="Routes" aria-pressed="false">Routes</button>
+      <button class="chip" type="button" data-cat="Pulses" aria-pressed="false">Pulses</button>
+      <button class="chip" type="button" data-cat="Particles" aria-pressed="false">Particles</button>
+    </div>
+    <div class="ctrls">
+      <span class="count" id="count" aria-live="polite">Showing 50 of 50</span>
+      <button class="ctrl" type="button" id="pause" aria-pressed="false">Pause all</button>
+      <button class="ctrl" type="button" id="theme" aria-pressed="false">Dark mode</button>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap">
+  <div class="grid" id="grid"></div>
+  <p class="empty" id="empty">Nothing matches this filter.</p>
+</main>
+
+<footer class="wrap foot">
+  Maps Part 3 &middot; effects #101 to #150. Shapes are stylised, not real geography. Nothing here saves: a reload starts again.
+</footer>
+
+<div class="big" id="big">
+  <div class="bigbox" role="dialog" aria-modal="true" aria-labelledby="bigTitle">
+    <div class="bighead">
+      <h2 id="bigTitle"></h2>
+      <button class="ctrl" type="button" id="bigclose">Close</button>
+    </div>
+    <canvas id="bigcv" role="img" aria-label="Large view of the effect"></canvas>
+    <p id="bigNote"></p>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var TAU = Math.PI * 2, DEG = Math.PI / 180;
+var DPR = 1, clock = 0, paused = false;
+
+/* seeded numbers: the same every time the page opens */
+var RV = [];
+(function () {
+  var s = 20261128;
+  for (var i = 0; i < 1024; i++) { s = (s * 1664525 + 1013904223) % 4294967296; RV.push(s / 4294967296); }
+})();
+function rv(i) { return RV[((i % 1024) + 1024) % 1024]; }
+function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+function rgba(hex, a) {
+  var h = hex.charAt(0) === "#" ? hex.slice(1) : hex;
+  var n = parseInt(h, 16);
+  return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + clamp01(a).toFixed(3) + ")";
+}
+
+/* palette, read from the page tokens so light and dark both work */
+var P = { bg: "#E8F6F3", surf: "#FFFFFF", ink: "#0B2A3C", muted: "#3E6373", line: "#C4E2DC", acc: "#1FB3A6", gold: "#F2C94C", navy: "#0B2A3C", dark: false };
+function isDark() {
+  var a = document.documentElement.getAttribute("data-hyv-theme");
+  if (a === "dark") return true;
+  if (a === "light") return false;
+  return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+}
+function refreshPal() {
+  var cs = window.getComputedStyle(document.documentElement);
+  function g(n, d) { var v = cs.getPropertyValue(n).trim(); return /^#[0-9a-fA-F]{6}$/.test(v) ? v : d; }
+  P.bg = g("--bg", P.bg); P.surf = g("--surface", P.surf); P.ink = g("--ink", P.ink);
+  P.muted = g("--muted", P.muted); P.line = g("--line", P.line); P.acc = g("--accent", P.acc);
+  P.gold = g("--gold", P.gold); P.navy = g("--navy", P.navy);
+  P.dark = isDark();
+}
+
+/* made-up land: twelve blobs, [lon, lat, radius across, radius up, wobble]. Not real geography. */
+var BLOBS = [
+  [-100, 45, 38, 22, 0.25], [-60, -15, 22, 30, 0.30], [10, 50, 24, 14, 0.20], [20, 0, 20, 30, 0.25],
+  [70, 45, 45, 20, 0.20], [105, 30, 30, 16, 0.30], [130, -25, 20, 14, 0.25], [78, 22, 12, 10, 0.30],
+  [-45, 70, 20, 8, 0.20], [25, -30, 10, 14, 0.20], [160, 60, 16, 9, 0.25], [-150, -50, 9, 6, 0.20]
+];
+function landAt(lon, lat) {
+  for (var b = 0; b < BLOBS.length; b++) {
+    var q = BLOBS[b];
+    var dx = lon - q[0];
+    if (dx > 180) dx -= 360;
+    if (dx < -180) dx += 360;
+    var dy = lat - q[1];
+    var wob = 1 + q[4] * Math.sin(lon * 0.09 + q[0]) * Math.cos(lat * 0.11 + q[1]);
+    var e = (dx / q[2]) * (dx / q[2]) + (dy / q[3]) * (dy / q[3]);
+    if (e < wob * wob) return true;
+  }
+  return false;
+}
+function unitOf(lon, lat) {
+  var la = lat * DEG, lo = lon * DEG;
+  return [Math.cos(la) * Math.sin(lo), Math.sin(la), Math.cos(la) * Math.cos(lo)];
+}
+
+/* precomputed shapes */
+var GN = 720, GX = [], GY = [], GZ = [], GL = [];
+var CN = 240, CX = [], CY = [], CZ = [];
+var FW = 64, FH = 32, FLAT = [];
+var MERD = [], PARD = [];
+(function () {
+  var ga = Math.PI * (3 - Math.sqrt(5)), i, y, r, th, x, z, lat, lon, j, m, la, arr;
+  for (i = 0; i < GN; i++) {
+    y = 1 - (i / (GN - 1)) * 2; r = Math.sqrt(1 - y * y); th = ga * i;
+    x = Math.cos(th) * r; z = Math.sin(th) * r;
+    GX.push(x); GY.push(y); GZ.push(z);
+    lat = Math.asin(y) / DEG; lon = Math.atan2(x, z) / DEG;
+    GL.push(landAt(lon, lat));
+  }
+  for (i = 0; i < CN; i++) {
+    y = rv(i * 3) * 2 - 1; r = Math.sqrt(1 - y * y); th = rv(i * 3 + 1) * TAU;
+    CX.push(Math.cos(th) * r); CY.push(y); CZ.push(Math.sin(th) * r);
+  }
+  for (j = 0; j < FH; j++) {
+    for (i = 0; i < FW; i++) FLAT.push(landAt(-180 + (i + 0.5) * 360 / FW, 90 - (j + 0.5) * 180 / FH));
+  }
+  /* twelve full meridians, pole to pole */
+  for (m = 0; m < 12; m++) {
+    arr = [];
+    for (la = -90; la <= 90; la += 6) arr.push(unitOf(m * 15, la));
+    for (la = 90; la >= -90; la -= 6) arr.push(unitOf(m * 15 + 180, la));
+    MERD.push(arr);
+  }
+  /* parallels */
+  var pl = [-60, -30, 0, 30, 60];
+  for (m = 0; m < pl.length; m++) {
+    arr = [];
+    for (lon = 0; lon <= 360; lon += 6) arr.push(unitOf(lon, pl[m]));
+    PARD.push(arr);
+  }
+})();
+
+/* the made-up world's centres double as the cities and route ends */
+var ARCS = [[0, 1], [1, 2], [2, 4], [4, 5], [5, 6], [6, 7], [3, 8], [0, 9], [7, 10], [2, 11], [1, 3], [10, 4]];
+function cityU(k) { var b = BLOBS[k % BLOBS.length]; return unitOf(b[0], b[1]); }
+function cityLL(k) { var b = BLOBS[k % BLOBS.length]; return [b[0], b[1]]; }
+
+/* rotate a unit point: spin about y by ry, tilt about x by rx. Result in Q; front when Q[2] > 0 */
+var Q = [0, 0, 0];
+function rot(x, y, z, ry, rx) {
+  var cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx);
+  var x1 = x * cy + z * sy, z1 = -x * sy + z * cy;
+  Q[0] = x1; Q[1] = y * cx - z1 * sx; Q[2] = y * sx + z1 * cx;
+  return Q;
+}
+function gcen(w, h) { return { x: w / 2, y: h / 2, r: Math.min(w, h) * 0.42 }; }
+
+/* drawing helpers */
+function dot(c, x, y, r, col, a) {
+  c.globalAlpha = clamp01(a); c.fillStyle = col;
+  c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.globalAlpha = 1;
+}
+function ring(c, x, y, r, col, a, lw) {
+  c.globalAlpha = clamp01(a); c.strokeStyle = col; c.lineWidth = lw || 1.5;
+  c.beginPath(); c.arc(x, y, Math.max(0.1, r), 0, TAU); c.stroke(); c.globalAlpha = 1;
+}
+function sphereFill(c, g, col, a) {
+  c.globalAlpha = clamp01(a); c.fillStyle = col;
+  c.beginPath(); c.arc(g.x, g.y, g.r, 0, TAU); c.fill(); c.globalAlpha = 1;
+}
+function outline(c, g, col, a) {
+  c.globalAlpha = clamp01(a); c.strokeStyle = col; c.lineWidth = 1;
+  c.beginPath(); c.arc(g.x, g.y, g.r, 0, TAU); c.stroke(); c.globalAlpha = 1;
+}
+function halo(c, g, col, a) {
+  var gr = c.createRadialGradient(g.x, g.y, g.r * 0.92, g.x, g.y, g.r * 1.35);
+  gr.addColorStop(0, rgba(col, a)); gr.addColorStop(1, rgba(col, 0));
+  c.fillStyle = gr; c.beginPath(); c.arc(g.x, g.y, g.r * 1.35, 0, TAU); c.fill();
+}
+/* land dots on the sphere; back-facing dots drawn faint when back is true */
+function dotsOn(c, g, ry, rx, rad, col, landOnly, backA) {
+  c.fillStyle = col;
+  for (var i = 0; i < GN; i++) {
+    if (landOnly && !GL[i]) continue;
+    rot(GX[i], GY[i], GZ[i], ry, rx);
+    var front = Q[2] > 0;
+    if (!front && !backA) continue;
+    c.globalAlpha = front ? 1 : backA;
+    c.beginPath();
+    c.arc(g.x + Q[0] * g.r, g.y - Q[1] * g.r, rad, 0, TAU);
+    c.fill();
+  }
+  c.globalAlpha = 1;
+}
+/* a polyline of unit points, drawing only the part facing the viewer */
+function polyFront(c, g, pts, ry, rx) {
+  var pen = false;
+  for (var k = 0; k < pts.length; k++) {
+    var p = pts[k];
+    rot(p[0], p[1], p[2], ry, rx);
+    if (Q[2] > 0) {
+      var sx = g.x + Q[0] * g.r, sy = g.y - Q[1] * g.r;
+      if (pen) c.lineTo(sx, sy); else { c.moveTo(sx, sy); pen = true; }
+    } else pen = false;
+  }
+}
+/* meridians and parallels, only on the front */
+function wire(c, g, ry, rx, col, a, which) {
+  c.globalAlpha = clamp01(a); c.strokeStyle = col; c.lineWidth = 1;
+  c.beginPath();
+  var i;
+  if (which !== "par") for (i = 0; i < MERD.length; i++) polyFront(c, g, MERD[i], ry, rx);
+  if (which !== "mer") for (i = 0; i < PARD.length; i++) polyFront(c, g, PARD[i], ry, rx);
+  c.stroke(); c.globalAlpha = 1;
+}
+/* a point on the sphere: a dot if it faces the viewer */
+function pointOn(c, g, ry, rx, u, rad, col, a) {
+  rot(u[0], u[1], u[2], ry, rx);
+  if (Q[2] <= 0) return false;
+  dot(c, g.x + Q[0] * g.r, g.y - Q[1] * g.r, rad, col, a * (0.35 + 0.65 * Q[2]));
+  return true;
+}
+function ringOn(c, g, ry, rx, u, rad, col, a, lw) {
+  rot(u[0], u[1], u[2], ry, rx);
+  if (Q[2] <= 0) return;
+  ring(c, g.x + Q[0] * g.r, g.y - Q[1] * g.r, rad, col, a * Q[2], lw);
+}
+/* a great-circle arc between two unit points, lifted off the surface */
+function slerp(a, b, u) {
+  var d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  if (d > 0.9999) d = 0.9999;
+  if (d < -0.9999) d = -0.9999;
+  var om = Math.acos(d), so = Math.sin(om);
+  var s1 = Math.sin((1 - u) * om) / so, s2 = Math.sin(u * om) / so;
+  return [s1 * a[0] + s2 * b[0], s1 * a[1] + s2 * b[1], s1 * a[2] + s2 * b[2]];
+}
+function arcPts(a, b, lift, n) {
+  var out = [];
+  for (var k = 0; k <= n; k++) {
+    var u = k / n;
+    var p = slerp(a, b, u);
+    var s = 1 + lift * Math.sin(Math.PI * u);
+    out.push([p[0] * s, p[1] * s, p[2] * s]);
+  }
+  return out;
+}
+/* the point at fraction u along an arc, as unit-space [x,y,z] */
+function arcAt(a, b, lift, u) {
+  var p = slerp(a, b, u), s = 1 + lift * Math.sin(Math.PI * u);
+  return [p[0] * s, p[1] * s, p[2] * s];
+}
+/* flat map box, keeps 2:1 proportion */
+function mapBox(w, h) {
+  var m = Math.min(w, h) * 0.06;
+  var mw = w - 2 * m, mh = mw / 2;
+  if (mh > h - 2 * m) { mh = h - 2 * m; mw = mh * 2; }
+  return { x0: (w - mw) / 2, y0: (h - mh) / 2, mw: mw, mh: mh };
+}
+function geoX(b, lon) { return b.x0 + ((lon + 180) / 360) * b.mw; }
+function geoY(b, lat) { return b.y0 + ((90 - lat) / 180) * b.mh; }
+function flatLand(c, b, col, a, s, shift) {
+  var cw = b.mw / FW, ch = b.mh / FH, k = s || 0.8, sh = Math.round(shift || 0);
+  c.globalAlpha = clamp01(a); c.fillStyle = col;
+  for (var j = 0; j < FH; j++) {
+    for (var i = 0; i < FW; i++) {
+      if (!FLAT[j * FW + i]) continue;
+      var ii = (((i + sh) % FW) + FW) % FW;
+      c.fillRect(b.x0 + ii * cw + cw * (1 - k) / 2, b.y0 + j * ch + ch * (1 - k) / 2, cw * k, ch * k);
+    }
+  }
+  c.globalAlpha = 1;
+}
+function flatGrid(c, b, col, a) {
+  c.globalAlpha = clamp01(a); c.strokeStyle = col; c.lineWidth = 1; c.beginPath();
+  var i, x, y;
+  for (i = 0; i <= 12; i++) { x = b.x0 + (i / 12) * b.mw; c.moveTo(x, b.y0); c.lineTo(x, b.y0 + b.mh); }
+  for (i = 0; i <= 6; i++) { y = b.y0 + (i / 6) * b.mh; c.moveTo(b.x0, y); c.lineTo(b.x0 + b.mw, y); }
+  c.stroke(); c.globalAlpha = 1;
+}
+/* a quadratic arc on the flat map, lifted by hgt pixels */
+function flatArc(c, p0, p1, hgt, u) {
+  var mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2 - hgt, v = 1 - u;
+  return [v * v * p0[0] + 2 * v * u * mx + u * u * p1[0], v * v * p0[1] + 2 * v * u * my + u * u * p1[1]];
+}
+function label(c, txt, x, y, col, a, align) {
+  c.globalAlpha = clamp01(a); c.fillStyle = col;
+  c.font = "600 12px Oswald, 'Arial Narrow', sans-serif";
+  c.textAlign = align || "left"; c.textBaseline = "middle";
+  c.fillText(txt, x, y); c.globalAlpha = 1;
+}
+/* a small scrolling rhythm: 0..1 saw wave at speed s */
+function saw(t, s, off) { var v = (t * s + (off || 0)) % 1; return v < 0 ? v + 1 : v; }
+function pulse(t, s, off) { return 0.5 + 0.5 * Math.sin(t * s + (off || 0)); }
+
+/* registry: each effect is { n, title, cat, fn, cap, i } */
+var FX = [];
+function reg(title, cat, fn, cap) {
+  FX.push({ n: 101 + FX.length, title: title, cat: cat, fn: fn, cap: cap, i: FX.length });
+}
+
+/* ---------- shared bits for the flat maps ---------- */
+function baseMap(c, b) {
+  flatGrid(c, b, P.line, 0.9);
+  c.globalAlpha = 1; c.strokeStyle = P.muted; c.lineWidth = 1;
+  c.strokeRect(b.x0, b.y0, b.mw, b.mh);
+}
+function flatCells(c, b, col, fnA) {
+  var cw = b.mw / FW, ch = b.mh / FH, i, j, a;
+  c.fillStyle = col;
+  for (j = 0; j < FH; j++) {
+    for (i = 0; i < FW; i++) {
+      if (!FLAT[j * FW + i]) continue;
+      a = fnA(i, j);
+      if (a <= 0) continue;
+      c.globalAlpha = clamp01(a);
+      c.fillRect(b.x0 + i * cw + cw * 0.1, b.y0 + j * ch + ch * 0.1, cw * 0.8, ch * 0.8);
+    }
+  }
+  c.globalAlpha = 1;
+}
+function blobXY(b, k) {
+  var q = BLOBS[k % BLOBS.length];
+  return [geoX(b, q[0]), geoY(b, q[1])];
+}
+
+/* ---------- 101 to 110: globes ---------- */
+function fx101(c, w, h, t) {
+  var g = gcen(w, h);
+  sphereFill(c, g, P.surf, 1);
+  dotsOn(c, g, t * 0.35, 0.4, 1.8, P.acc, true, 0.12);
+  outline(c, g, P.muted, 0.5);
+}
+function fx102(c, w, h, t) {
+  var g = gcen(w, h);
+  sphereFill(c, g, P.surf, 0.6);
+  wire(c, g, t * 0.3, 0.4, P.muted, 0.6);
+  outline(c, g, P.ink, 0.45);
+}
+function fx103(c, w, h, t) {
+  var g = gcen(w, h), ry = t * 0.25, k, u, ph;
+  sphereFill(c, g, P.surf, 1);
+  dotsOn(c, g, ry, 0.35, 1.1, P.muted, true, 0);
+  for (k = 0; k < BLOBS.length; k++) {
+    u = unitOf(BLOBS[k][0], BLOBS[k][1]);
+    ph = saw(t, 0.45, k * 0.11);
+    ringOn(c, g, ry, 0.35, u, 2 + ph * 16, P.gold, 1 - ph, 1.5);
+    pointOn(c, g, ry, 0.35, u, 2.6, P.gold, 1);
+  }
+  outline(c, g, P.muted, 0.5);
+}
+function fx104(c, w, h, t) {
+  var g = gcen(w, h), rx = 0.55 * Math.sin(t * 0.5), ry = t * 0.2;
+  sphereFill(c, g, P.surf, 1);
+  wire(c, g, ry, rx, P.muted, 0.5, "mer");
+  dotsOn(c, g, ry, rx, 1.6, P.acc, true, 0);
+  outline(c, g, P.ink, 0.4);
+}
+function fx105(c, w, h, t) {
+  var g = gcen(w, h), k, a;
+  sphereFill(c, g, P.surf, 1);
+  for (k = 0; k < PARD.length; k++) {
+    a = 0.15 + 0.65 * pulse(t, 1.4, k * 0.7);
+    c.globalAlpha = a; c.strokeStyle = P.acc; c.lineWidth = 1.5;
+    c.beginPath(); polyFront(c, g, PARD[k], 0.3, 0.35); c.stroke();
+  }
+  c.globalAlpha = 1;
+  outline(c, g, P.muted, 0.5);
+}
+function fx106(c, w, h, t) {
+  var g = gcen(w, h), ry = 0.3, lon = (t * 50) % 360, arr = [], la;
+  sphereFill(c, g, P.surf, 1);
+  dotsOn(c, g, ry, 0.3, 1.5, P.muted, true, 0.1);
+  wire(c, g, ry, 0.3, P.muted, 0.3, "mer");
+  for (la = -90; la <= 90; la += 5) arr.push(unitOf(lon, la));
+  c.globalAlpha = 1; c.strokeStyle = P.gold; c.lineWidth = 2;
+  c.beginPath(); polyFront(c, g, arr, ry, 0.3); c.stroke();
+  outline(c, g, P.muted, 0.5);
+}
+function fx107(c, w, h, t) {
+  var g = gcen(w, h), ry = t * 0.2;
+  halo(c, g, P.acc, 0.3 + 0.25 * pulse(t, 1.5, 0));
+  sphereFill(c, g, P.dark ? P.surf : P.navy, 1);
+  dotsOn(c, g, ry, 0.3, 1.5, P.acc, true, 0);
+  outline(c, g, P.acc, 0.8);
+}
+function fx108(c, w, h, t) {
+  var g = gcen(w, h), ry = t * 0.3, rx = 0.3, k;
+  sphereFill(c, g, P.surf, 1);
+  c.fillStyle = P.acc;
+  for (k = 0; k < GN; k++) {
+    rot(GX[k], GY[k], GZ[k], ry, rx);
+    if (Q[2] <= 0) continue;
+    c.globalAlpha = (0.15 + 0.85 * pulse(t, 2.2, k * 0.05)) * Q[2];
+    c.beginPath(); c.arc(g.x + Q[0] * g.r, g.y - Q[1] * g.r, 1.6, 0, TAU); c.fill();
+  }
+  c.globalAlpha = 1;
+  outline(c, g, P.muted, 0.5);
+}
+function fx109(c, w, h, t) {
+  var g = gcen(w, h), ang = t * 1.1, mx, my;
+  sphereFill(c, g, P.surf, 1);
+  dotsOn(c, g, t * 0.2, 0.3, 1.2, P.muted, true, 0);
+  outline(c, g, P.muted, 0.5);
+  c.save();
+  c.translate(g.x, g.y); c.scale(1, 0.32);
+  c.globalAlpha = 0.7; c.strokeStyle = P.gold; c.lineWidth = 2;
+  c.beginPath(); c.arc(0, 0, g.r * 1.45, 0, TAU); c.stroke();
+  c.restore();
+  mx = g.x + Math.cos(ang) * g.r * 1.45;
+  my = g.y + Math.sin(ang) * g.r * 1.45 * 0.32;
+  dot(c, mx, my, 4, P.gold, 1);
+}
+function fx110(c, w, h, t) {
+  var g = gcen(w, h), ry = t * 0.25, sun = t * 0.4, gr;
+  sphereFill(c, g, P.surf, 1);
+  dotsOn(c, g, ry, 0.35, 1.7, P.acc, true, 0);
+  c.save();
+  c.beginPath(); c.arc(g.x, g.y, g.r, 0, TAU); c.clip();
+  gr = c.createLinearGradient(g.x + Math.cos(sun) * g.r, g.y, g.x - Math.cos(sun) * g.r, g.y);
+  gr.addColorStop(0, rgba(P.navy, 0));
+  gr.addColorStop(0.5, rgba(P.navy, 0.12));
+  gr.addColorStop(1, rgba(P.navy, 0.7));
+  c.fillStyle = gr;
+  c.fillRect(g.x - g.r, g.y - g.r, g.r * 2, g.r * 2);
+  c.restore();
+  outline(c, g, P.muted, 0.5);
+}
+
+/* ---------- 111 to 125: flat maps and routes ---------- */
+function fx111(c, w, h, t) {
+  var b = mapBox(w, h);
+  baseMap(c, b);
+  flatLand(c, b, P.acc, 0.85, 0.8, t * 2.5);
+}
+function fx112(c, w, h, t) {
+  var b = mapBox(w, h);
+  baseMap(c, b);
+  flatCells(c, b, P.acc, function (i, j) { return 0.25 + 0.75 * pulse(t, 2, (i + j) * 0.35); });
+}
+function fx113(c, w, h, t) {
+  var b = mapBox(w, h), k, x, y, n = 16;
+  flatLand(c, b, P.muted, 0.35, 0.8, 0);
+  c.strokeStyle = P.acc; c.lineWidth = 1.2;
+  for (k = 0; k < n; k++) {
+    c.globalAlpha = 0.25 + 0.5 * (k / n);
+    c.beginPath();
+    for (x = b.x0; x <= b.x0 + b.mw; x += 6) {
+      y = b.y0 + ((k + 0.5) / n) * b.mh + Math.sin((x - b.x0) * 0.05 + t * 2 + k * 0.6) * 3;
+      if (x === b.x0) c.moveTo(x, y); else c.lineTo(x, y);
+    }
+    c.stroke();
+  }
+  c.globalAlpha = 1;
+}
+function fx114(c, w, h, t) {
+  var b = mapBox(w, h), k, x;
+  flatLand(c, b, P.acc, 0.5, 0.8, 0);
+  c.strokeStyle = P.gold; c.lineWidth = 1;
+  for (k = 0; k < 12; k++) {
+    x = b.x0 + ((k / 12 + saw(t, 0.05, 0)) % 1) * b.mw;
+    c.globalAlpha = 0.9;
+    c.beginPath(); c.moveTo(x, b.y0); c.lineTo(x, b.y0 + b.mh); c.stroke();
+  }
+  c.globalAlpha = 1;
+  c.strokeStyle = P.muted; c.strokeRect(b.x0, b.y0, b.mw, b.mh);
+}
+function fx115(c, w, h, t) {
+  var b = mapBox(w, h), eq = geoY(b, 0), k, ph;
+  flatLand(c, b, P.muted, 0.35, 0.8, 0);
+  c.globalAlpha = 0.7; c.strokeStyle = P.gold; c.setLineDash([4, 5]);
+  c.beginPath(); c.moveTo(b.x0, eq); c.lineTo(b.x0 + b.mw, eq); c.stroke();
+  c.setLineDash([]); c.globalAlpha = 1;
+  for (k = 0; k < 6; k++) {
+    ph = saw(t, 0.35, k * 0.17);
+    ring(c, geoX(b, -150 + k * 60), eq, 4 + ph * 26, P.acc, 1 - ph, 1.5);
+  }
+}
+function fx116(c, w, h, t) {
+  var b = mapBox(w, h);
+  baseMap(c, b);
+  flatCells(c, b, P.acc, function (i, j) { return 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(i * 0.5 + j * 0.9 - t * 3)); });
+}
+function fx117(c, w, h, t) {
+  var b = mapBox(w, h), prog = saw(t, 0.12, 0), total = FW * FH, y;
+  baseMap(c, b);
+  flatCells(c, b, P.acc, function (i, j) { return (j * FW + i) / total <= prog ? 0.95 : 0; });
+  y = b.y0 + prog * b.mh;
+  c.globalAlpha = 0.9; c.strokeStyle = P.gold; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(b.x0, y); c.lineTo(b.x0 + b.mw, y); c.stroke();
+  c.globalAlpha = 1;
+}
+function fx118(c, w, h, t) {
+  var b = mapBox(w, h), z, cw = b.mw / 24, hourNow = (t * 1.5) % 24;
+  c.fillStyle = P.line;
+  for (z = 0; z < 24; z += 2) { c.globalAlpha = 0.35; c.fillRect(b.x0 + z * cw, b.y0, cw, b.mh); }
+  c.globalAlpha = 1;
+  flatLand(c, b, P.acc, 0.8, 0.7, 0);
+  c.globalAlpha = 0.45; c.fillStyle = P.gold;
+  c.fillRect(b.x0 + Math.floor(hourNow) * cw, b.y0, cw, b.mh);
+  c.globalAlpha = 1;
+  c.strokeStyle = P.muted; c.lineWidth = 1; c.strokeRect(b.x0, b.y0, b.mw, b.mh);
+}
+function fx119(c, w, h, t) {
+  var b = mapBox(w, h), sun = ((t * 20) % 360) - 180, a1 = sun + 90, a2 = sun + 270, xs, xe;
+  if (a1 >= 180) a1 -= 360;
+  if (a2 >= 180) a2 -= 360;
+  xs = geoX(b, a1); xe = geoX(b, a2);
+  baseMap(c, b);
+  flatLand(c, b, P.acc, 0.85, 0.8, 0);
+  c.fillStyle = rgba(P.navy, 0.45);
+  if (xs < xe) c.fillRect(xs, b.y0, xe - xs, b.mh);
+  else {
+    c.fillRect(b.x0, b.y0, xe - b.x0, b.mh);
+    c.fillRect(xs, b.y0, b.x0 + b.mw - xs, b.mh);
+  }
+  dot(c, geoX(b, sun), geoY(b, 0), 5, P.gold, 1);
+}
+function fx120(c, w, h, t) {
+  var b = mapBox(w, h), off = saw(t, 0.08, 0) * b.mw, k, bb;
+  c.save();
+  c.beginPath(); c.rect(b.x0, b.y0, b.mw, b.mh); c.clip();
+  flatGrid(c, b, P.line, 0.9);
+  for (k = -1; k <= 1; k++) {
+    bb = { x0: b.x0 - off + k * b.mw, y0: b.y0, mw: b.mw, mh: b.mh };
+    flatLand(c, bb, P.acc, 0.85, 0.8, 0);
+  }
+  c.restore();
+  c.strokeStyle = P.muted; c.lineWidth = 1; c.strokeRect(b.x0, b.y0, b.mw, b.mh);
+}
+function fx121(c, w, h, t) {
+  var g = gcen(w, h), ry = t * 0.2, rx = 0.35, k, A, B, pts, u, p;
+  sphereFill(c, g, P.surf, 1);
+  dotsOn(c, g, ry, rx, 1.4, P.muted, true, 0);
+  c.globalAlpha = 0.8; c.strokeStyle = P.gold; c.lineWidth = 1.5;
+  for (k = 0; k < 3; k++) {
+    A = cityU(ARCS[k][0]); B = cityU(ARCS[k][1]);
+    pts = arcPts(A, B, 0.3, 36);
+    c.beginPath(); polyFront(c, g, pts, ry, rx); c.stroke();
+    u = saw(t, 0.25, k * 0.33);
+    p = arcAt(A, B, 0.3, u);
+    pointOn(c, g, ry, rx, p, 2.6, P.gold, 1);
+  }
+  c.globalAlpha = 1;
+}
+function fx122(c, w, h, t) {
+  var g = gcen(w, h), ry = t * 0.15, rx = 0.3, A = cityU(0), k, B, pts, n, pp;
+  sphereFill(c, g, P.surf, 1);
+  dotsOn(c, g, ry, rx, 1.3, P.muted, true, 0);
+  c.strokeStyle = P.acc; c.lineWidth = 1.4;
+  for (k = 1; k < BLOBS.length; k++) {
+    B = cityU(k);
+    pts = arcPts(A, B, 0.25, 30);
+    pp = saw(t, 0.25, k * 0.07);
+    n = Math.max(2, Math.floor(pts.length * pp));
+    c.globalAlpha = 0.85;
+    c.beginPath(); polyFront(c, g, pts.slice(0, n), ry, rx); c.stroke();
+    pointOn(c, g, ry, rx, B, 2.2, P.gold, 1);
+  }
+  pointOn(c, g, ry, rx, A, 3, P.gold, 1);
+  c.globalAlpha = 1;
+}
+function fx123(c, w, h, t) {
+  var b = mapBox(w, h), k, p0, p1, hgt = b.mh * 0.3, j, pt;
+  baseMap(c, b);
+  flatLand(c, b, P.acc, 0.35, 0.8, 0);
+  c.globalAlpha = 0.9; c.strokeStyle = P.gold; c.lineWidth = 1.6;
+  if (c.setLineDash) c.setLineDash([5, 6]);
+  c.lineDashOffset = -t * 24;
+  for (k = 0; k < ARCS.length / 2; k++) {
+    p0 = blobXY(b, ARCS[k][0]); p1 = blobXY(b, ARCS[k][1]);
+    c.beginPath(); c.moveTo(p0[0], p0[1]);
+    for (j = 1; j <= 24; j++) {
+      pt = flatArc(c, p0, p1, hgt, j / 24);
+      c.lineTo(pt[0], pt[1]);
+    }
+    c.stroke();
+  }
+  if (c.setLineDash) c.setLineDash([]);
+  c.lineDashOffset = 0; c.globalAlpha = 1;
+}
+function fx124(c, w, h, t) {
+  var b = mapBox(w, h), p0 = blobXY(b, 0), p1 = blobXY(b, 2), hgt = b.mh * 0.35, j, u, d, pt, pen, head;
+  baseMap(c, b);
+  flatLand(c, b, P.acc, 0.35, 0.8, 0);
+  c.strokeStyle = P.muted; c.lineWidth = 1; c.beginPath();
+  for (j = 0; j <= 40; j++) {
+    pt = flatArc(c, p0, p1, hgt, j / 40);
+    if (j === 0) c.moveTo(pt[0], pt[1]); else c.lineTo(pt[0], pt[1]);
+  }
+  c.stroke();
+  head = saw(t, 0.3, 0);
+  c.strokeStyle = P.gold; c.lineWidth = 2.5; c.beginPath(); pen = false;
+  for (j = 0; j <= 40; j++) {
+    u = j / 40;
+    d = head - u; if (d < 0) d += 1;
+    if (d <= 0.25) {
+      pt = flatArc(c, p0, p1, hgt, u);
+      if (pen) c.lineTo(pt[0], pt[1]); else { c.moveTo(pt[0], pt[1]); pen = true; }
+    } else pen = false;
+  }
+  c.stroke();
+  dot(c, p0[0], p0[1], 3, P.acc, 1);
+  dot(c, p1[0], p1[1], 3, P.acc, 1);
+}
+function fx125(c, w, h, t) {
+  var b = mapBox(w, h), p0 = blobXY(b, 1), p1 = blobXY(b, 8), hgt = b.mh * 0.4, k, u, pt;
+  baseMap(c, b);
+  flatLand(c, b, P.acc, 0.35, 0.8, 0);
+  for (k = 0; k < 10; k++) {
+    u = saw(t, 0.3, 0) - k * 0.025;
+    if (u < 0) u += 1;
+    pt = flatArc(c, p0, p1, hgt, u);
+    dot(c, pt[0], pt[1], 4 - k * 0.25, k === 0 ? P.gold : P.ink, 1 - k / 10);
+  }
+  dot(c, p0[0], p0[1], 3, P.acc, 1);
+  dot(c, p1[0], p1[1], 3, P.acc, 1);
+}
+
+/* ---------- 126 to 150 ---------- */
+function orbitP(R, a, incl) {
+  return [R * Math.cos(a), R * Math.sin(a) * Math.sin(incl), R * Math.sin(a) * Math.cos(incl)];
+}
+function isLand(i, j) {
+  if (i < 0 || i >= FW || j < 0 || j >= FH) return false;
+  return FLAT[j * FW + i];
+}
+function fx126(c, w, h, t) {
+  var g = gcen(w, h), ry = t * 0.15, rx = 0.3, k, pts;
+  sphereFill(c, g, P.surf, 1);
+  dotsOn(c, g, ry, rx, 1.3, P.muted, true, 0);
+  c.globalAlpha = 0.45; c.strokeStyle = P.acc; c.lineWidth = 1.2;
+  for (k = 0; k < ARCS.length; k++) {
+    pts = arcPts(cityU(ARCS[k][0]), cityU(ARCS[k][1]), 0.2, 24);
+    c.beginPath(); polyFront(c, g, pts, ry, rx); c.stroke();
+  }
+  c.globalAlpha = 1;
+  for (k = 0; k < BLOBS.length; k++) pointOn(c, g, ry, rx, cityU(k), 2.4, P.gold, 1);
+}
+function fx127(c, w, h, t) {
+  var g = gcen(w, h), ry = t * 0.25, rx = 0.3, k, arr = [], a, p;
+  sphereFill(c, g, P.surf, 1);
+  dotsOn(c, g, ry, rx, 1.3, P.acc, true, 0);
+  for (k = 0; k <= 72; k++) arr.push(orbitP(1.3, k * TAU / 72, 0.5));
+  c.globalAlpha = 0.5; c.strokeStyle = P.muted; c.lineWidth = 1;
+  c.beginPath(); polyFront(c, g, arr, ry, rx); c.stroke();
+  c.globalAlpha = 1;
+  a = t * 1.3;
+  for (k = 6; k >= 0; k--) {
+    p = orbitP(1.3, a - k * 0.08, 0.5);
+    pointOn(c, g, ry, rx, p, 3 - k * 0.3, P.gold, 1 - k / 7);
+  }
+}
+function fx128(c, w, h, t) {
+  var g = gcen(w, h), ry = t * 0.2, rx = 0.25, k, m, p, incl;
+  sphereFill(c, g, P.surf, 1);
+  wire(c, g, ry, rx, P.muted, 0.35, "par");
+  outline(c, g, P.muted, 0.5);
+  for (k = 0; k < 3; k++) {
+    incl = 0.35 + k * 0.45;
+    for (m = 0; m < 12; m++) {
+      p = orbitP(1.25, t * (0.9 + k * 0.25) - m * 0.07 + k, incl);
+      pointOn(c, g, ry, rx, p, 3 - m * 0.2, P.acc, 1 - m / 12);
+    }
+  }
+}
+function fx129(c, w, h, t) {
+  var g = gcen(w, h), ry = t * 0.15, k, col = P.dark ? "#E8F6F3" : P.muted;
+  sphereFill(c, g, P.surf, 1);
+  dotsOn(c, g, ry, 0.3, 1.4, P.acc, true, 0);
+  for (k = 0; k < CN; k++) {
+    pointOn(c, g, ry * 1.3, 0.3, [CX[k], CY[k], CZ[k]], 1.6, col, 0.55);
+  }
+  outline(c, g, P.muted, 0.5);
+}
+function fx130(c, w, h, t) {
+  var b = mapBox(w, h), k, lon, lat, lw;
+  flatLand(c, b, P.acc, 0.3, 0.8, 0);
+  for (k = 0; k < CN; k++) {
+    lon = Math.atan2(CX[k], CZ[k]) / DEG;
+    lat = (Math.asin(CY[k]) / DEG) * 0.8;
+    lw = ((lon + t * 20) % 360 + 540) % 360 - 180;
+    dot(c, geoX(b, lw), geoY(b, lat), 2, P.muted, 0.5);
+  }
+  c.globalAlpha = 1; c.strokeStyle = P.muted; c.lineWidth = 1;
+  c.strokeRect(b.x0, b.y0, b.mw, b.mh);
+}
+function fx131(c, w, h, t) {
+  var b = mapBox(w, h), k, p, R, gr, sc;
+  baseMap(c, b);
+  c.save();
+  c.beginPath(); c.rect(b.x0, b.y0, b.mw, b.mh); c.clip();
+  for (k = 0; k < BLOBS.length; k++) {
+    p = blobXY(b, k);
+    sc = 0.8 + 0.4 * pulse(t, 1.1, k * 0.8);
+    R = (BLOBS[k][2] / 360) * b.mw * 1.1 * sc;
+    gr = c.createRadialGradient(p[0], p[1], 0, p[0], p[1], R);
+    gr.addColorStop(0, rgba(P.gold, 0.7));
+    gr.addColorStop(1, rgba(P.gold, 0));
+    c.fillStyle = gr;
+    c.fillRect(p[0] - R, p[1] - R, 2 * R, 2 * R);
+  }
+  c.restore();
+}
+function fx132(c, w, h, t) {
+  var g = gcen(w, h), ry = t * 0.2, rx = 0.3, k, wave;
+  sphereFill(c, g, P.surf, 1);
+  c.fillStyle = P.acc;
+  for (k = 0; k < GN; k++) {
+    if (!GL[k]) continue;
+    rot(GX[k], GY[k], GZ[k], ry, rx);
+    if (Q[2] <= 0) continue;
+    wave = Math.sin(GY[k] * 7 - t * 3);
+    c.globalAlpha = (0.3 + 0.7 * (0.5 + 0.5 * wave)) * Q[2];
+    c.beginPath(); c.arc(g.x + Q[0] * g.r, g.y - Q[1] * g.r, 1.9, 0, TAU); c.fill();
+  }
+  c.globalAlpha = 1;
+  outline(c, g, P.muted, 0.5);
+}
+function fx133(c, w, h, t) {
+  var b = mapBox(w, h), p = blobXY(b, 0), m, ph;
+  baseMap(c, b);
+  flatLand(c, b, P.acc, 0.4, 0.8, 0);
+  for (m = 0; m < 3; m++) {
+    ph = saw(t, 0.4, m / 3);
+    ring(c, p[0], p[1], 3 + ph * b.mw * 0.3, P.gold, 1 - ph, 2);
+  }
+  dot(c, p[0], p[1], 3.5, P.gold, 1);
+}
+function fx134(c, w, h, t) {
+  var g = gcen(w, h), ry = t * 0.15, rx = 0.25, u = cityU(3), m, ph;
+  sphereFill(c, g, P.surf, 1);
+  dotsOn(c, g, ry, rx, 1.3, P.muted, true, 0.1);
+  outline(c, g, P.muted, 0.5);
+  for (m = 0; m < 3; m++) {
+    ph = saw(t, 0.35, m / 3);
+    ringOn(c, g, ry, rx, u, 1 + ph * g.r * 0.8, P.gold, 1 - ph, 1.5);
+  }
+  pointOn(c, g, ry, rx, u, 2.6, P.gold, 1);
+}
+function fx135(c, w, h, t) {
+  var b = mapBox(w, h), s = Math.max(16, Math.min(b.mw, b.mh) * 0.12), cx = b.x0 + b.mw - s * 1.6, cy = b.y0 + b.mh - s * 1.6;
+  baseMap(c, b);
+  flatLand(c, b, P.acc, 0.5, 0.8, 0);
+  c.save();
+  c.translate(cx, cy); c.rotate(Math.sin(t * 0.4) * 0.3);
+  c.globalAlpha = 1; c.strokeStyle = P.ink; c.lineWidth = 1.2;
+  c.beginPath(); c.arc(0, 0, s, 0, TAU); c.stroke();
+  c.fillStyle = P.gold;
+  c.beginPath(); c.moveTo(0, -s * 0.9); c.lineTo(s * 0.3, 0); c.lineTo(-s * 0.3, 0); c.fill();
+  c.fillStyle = P.muted;
+  c.beginPath(); c.moveTo(0, s * 0.9); c.lineTo(s * 0.3, 0); c.lineTo(-s * 0.3, 0); c.fill();
+  c.restore();
+  label(c, "N", cx, cy - s - 9, P.ink, 1, "center");
+}
+function fx136(c, w, h, t) {
+  var b = mapBox(w, h), z = 1 + 0.6 * pulse(t, 0.6, 0), bb, barLen = b.mw * 0.22, bx = b.x0 + 12, by = b.y0 + b.mh - 16;
+  c.save();
+  c.beginPath(); c.rect(b.x0, b.y0, b.mw, b.mh); c.clip();
+  bb = { x0: b.x0 + (b.mw - b.mw * z) / 2, y0: b.y0 + (b.mh - b.mh * z) / 2, mw: b.mw * z, mh: b.mh * z };
+  flatLand(c, bb, P.acc, 0.8, 0.8, 0);
+  flatGrid(c, bb, P.line, 0.8);
+  c.restore();
+  c.globalAlpha = 1; c.strokeStyle = P.muted; c.lineWidth = 1;
+  c.strokeRect(b.x0, b.y0, b.mw, b.mh);
+  c.fillStyle = P.ink; c.fillRect(bx, by, barLen, 3);
+  label(c, "Zoom " + z.toFixed(1) + "x", bx, by - 10, P.ink, 1, "left");
+}
+function fx137(c, w, h, t) {
+  var b = mapBox(w, h), z = Math.pow(2, saw(t, 0.15, 0)), cx = b.x0 + b.mw / 2, cy = b.y0 + b.mh / 2;
+  var bb = { x0: cx - b.mw * z / 2, y0: cy - b.mh * z / 2, mw: b.mw * z, mh: b.mh * z };
+  c.save();
+  c.beginPath(); c.rect(b.x0, b.y0, b.mw, b.mh); c.clip();
+  flatLand(c, bb, P.acc, 0.6, 0.8, 0);
+  flatGrid(c, bb, P.line, 0.9);
+  c.restore();
+  c.globalAlpha = 1; c.strokeStyle = P.muted; c.lineWidth = 1;
+  c.strokeRect(b.x0, b.y0, b.mw, b.mh);
+}
+function fx138(c, w, h, t) {
+  var b = mapBox(w, h), T = blobXY(b, 2), f = 0.5 - 0.5 * Math.cos(t * 0.5), z = 1 + 3 * f, bb;
+  bb = { x0: T[0] - (T[0] - b.x0) * z, y0: T[1] - (T[1] - b.y0) * z, mw: b.mw * z, mh: b.mh * z };
+  c.save();
+  c.beginPath(); c.rect(b.x0, b.y0, b.mw, b.mh); c.clip();
+  flatLand(c, bb, P.acc, 0.85, 0.8, 0);
+  flatGrid(c, bb, P.line, 0.8);
+  ring(c, T[0], T[1], 6, P.gold, 1, 2);
+  c.restore();
+  c.globalAlpha = 1; c.strokeStyle = P.muted; c.lineWidth = 1;
+  c.strokeRect(b.x0, b.y0, b.mw, b.mh);
+}
+function fx139(c, w, h, t) {
+  var b = mapBox(w, h), i, j, x, y, land, r;
+  for (j = 0; j < 16; j++) {
+    for (i = 0; i < 32; i++) {
+      x = b.x0 + ((i + 0.5) / 32) * b.mw;
+      y = b.y0 + ((j + 0.5) / 16) * b.mh;
+      land = FLAT[(j * 2) * FW + i * 2];
+      r = (0.8 + 1.6 * pulse(t, 2.4, (i - j) * 0.35)) * (land ? 1 : 0.6);
+      dot(c, x, y, r, land ? P.acc : P.muted, land ? 0.95 : 0.45);
+    }
+  }
+}
+function fx140(c, w, h, t) {
+  var b = mapBox(w, h);
+  baseMap(c, b);
+  flatLand(c, b, P.acc, 0.35, 0.8, 0);
+  flatCells(c, b, P.gold, function (i, j) {
+    if (isLand(i - 1, j) && isLand(i + 1, j) && isLand(i, j - 1) && isLand(i, j + 1)) return 0;
+    return 0.3 + 0.7 * pulse(t, 2.5, (i + j) * 0.2);
+  });
+}
+function fx141(c, w, h, t) {
+  var g = gcen(w, h), k, sp;
+  sphereFill(c, g, P.surf, 1);
+  outline(c, g, P.muted, 0.4);
+  for (k = 0; k < 160; k++) {
+    sp = 0.2 + 0.5 * rv(k);
+    pointOn(c, g, t * sp, 0.2 + 0.2 * Math.sin(k), [CX[k], CY[k], CZ[k]], 1.3, P.acc, 0.85);
+  }
+}
+function fx142(c, w, h, t) {
+  var b = mapBox(w, h), k, x, y, sp;
+  c.globalAlpha = 1; c.strokeStyle = P.line; c.lineWidth = 1;
+  c.strokeRect(b.x0, b.y0, b.mw, b.mh);
+  for (k = 0; k < 140; k++) {
+    sp = 10 + 30 * rv(k * 2);
+    x = b.x0 + ((((rv(k * 2 + 1) * b.mw + t * sp) % b.mw) + b.mw) % b.mw);
+    y = b.y0 + rv(k * 3 + 7) * b.mh + Math.sin(x * 0.03 + t * 1.5 + k) * 4;
+    dot(c, x, y, 1.4, P.acc, 0.8);
+  }
+}
+function fx143(c, w, h, t) {
+  var k, x, y, s;
+  for (k = 0; k < 120; k++) {
+    x = ((rv(k * 4) * w + t * (4 + rv(k * 4 + 2) * 10)) % w + w) % w;
+    y = rv(k * 4 + 1) * h;
+    s = 0.6 + rv(k * 4 + 3) * 1.6;
+    dot(c, x, y, s, k % 5 === 0 ? P.gold : P.acc, 0.35 + 0.65 * pulse(t, 1 + rv(k) * 2.5, k));
+  }
+}
+function fx144(c, w, h, t) {
+  var r = Math.min(w, h) * 0.36, bump = Math.abs(Math.sin(t * 2.5)), lift = bump * h * 0.12;
+  var g = { x: w / 2, y: h * 0.46 - lift, r: r };
+  c.save();
+  c.translate(w / 2, h * 0.86); c.scale(1, 0.14);
+  c.globalAlpha = 0.35 * (1 - bump * 0.7); c.fillStyle = P.muted;
+  c.beginPath(); c.arc(0, 0, r * 0.9, 0, TAU); c.fill();
+  c.restore();
+  sphereFill(c, g, P.surf, 1);
+  dotsOn(c, g, t * 0.3, 0.3, 1.6, P.acc, true, 0.1);
+  outline(c, g, P.muted, 0.5);
+}
+function fx145(c, w, h, t) {
+  var g = gcen(w, h), sx = Math.cos(t * 1.2), gg = { x: 0, y: 0, r: g.r };
+  c.save();
+  c.translate(g.x, g.y);
+  c.scale(Math.max(0.06, Math.abs(sx)), 1);
+  sphereFill(c, gg, P.surf, 1);
+  if (sx >= 0) {
+    dotsOn(c, gg, t * 0.3, 0.3, 1.7, P.acc, true, 0);
+    outline(c, gg, P.muted, 0.5);
+  } else {
+    wire(c, gg, t * 0.3, 0.3, P.muted, 0.7);
+    outline(c, gg, P.ink, 0.5);
+  }
+  c.restore();
+}
+function fx146(c, w, h, t) {
+  var k, g, r = Math.min(w / 6.4, h * 0.35);
+  for (k = 0; k < 3; k++) {
+    g = { x: w * (1 + 2 * k) / 6, y: h / 2, r: r };
+    sphereFill(c, g, P.surf, 1);
+    dotsOn(c, g, t * (0.2 + 0.15 * k), 0.3, 1.1, P.acc, true, 0.1);
+    outline(c, g, P.muted, 0.5);
+  }
+}
+function fx147(c, w, h, t) {
+  var b = mapBox(w, h), g = gcen(w, h), m = 0.5 - 0.5 * Math.cos(t * 0.7), ry = t * 0.2, k;
+  var sx, sy, fxp, fyp, lon, lat, x, y;
+  for (k = 0; k < GN; k++) {
+    rot(GX[k], GY[k], GZ[k], ry, 0.3);
+    sx = g.x + Q[0] * g.r;
+    sy = g.y - Q[1] * g.r;
+    lon = Math.atan2(GX[k], GZ[k]) / DEG;
+    lat = Math.asin(GY[k]) / DEG;
+    fxp = geoX(b, lon); fyp = geoY(b, lat);
+    x = sx * (1 - m) + fxp * m;
+    y = sy * (1 - m) + fyp * m;
+    dot(c, x, y, 1.4, GL[k] ? P.acc : P.muted, Q[2] > 0 ? 0.9 : 0.3);
+  }
+}
+function fx148(c, w, h, t) {
+  var g = gcen(w, h), ry = t * 0.3, rx = 0.25, arr = [], s, k;
+  sphereFill(c, g, P.surf, 1);
+  dotsOn(c, g, ry, rx, 1.2, P.muted, true, 0);
+  for (k = 0; k <= 120; k++) {
+    s = k / 120;
+    arr.push(unitOf(s * 1080 + t * 40, -80 + 160 * s));
+  }
+  c.globalAlpha = 0.9; c.strokeStyle = P.gold; c.lineWidth = 1.6;
+  c.beginPath(); polyFront(c, g, arr, ry, rx); c.stroke();
+  c.globalAlpha = 1;
+  outline(c, g, P.muted, 0.5);
+}
+function fx149(c, w, h, t) {
+  var b = mapBox(w, h), cx = b.x0 + b.mw / 2, cy = b.y0 + b.mh / 2, k, ang, R, px, py, s;
+  c.globalAlpha = 1; c.strokeStyle = P.line; c.lineWidth = 1;
+  c.strokeRect(b.x0, b.y0, b.mw, b.mh);
+  for (k = 0; k < BLOBS.length; k++) {
+    ang = k * TAU / BLOBS.length + t * 0.4;
+    R = b.mh * 0.3 * (0.6 + 0.4 * pulse(t, 0.8, k));
+    px = cx + Math.cos(ang) * R * 2;
+    py = cy + Math.sin(ang) * R;
+    s = b.mh * (0.06 + 0.02 * (BLOBS[k][2] / 40));
+    dot(c, px, py, s, P.acc, 0.35 + 0.5 * pulse(t, 1.2, k));
+  }
+  dot(c, cx, cy, b.mh * 0.08, P.gold, 0.9);
+}
+function fx150(c, w, h, t) {
+  var g = gcen(w, h), ry = t * 0.3, rx = 0.3, k, ph, a;
+  halo(c, g, P.gold, 0.25 + 0.2 * pulse(t, 1.8, 0));
+  sphereFill(c, g, P.dark ? P.surf : P.navy, 1);
+  dotsOn(c, g, ry, rx, 1.5, P.acc, true, 0.1);
+  wire(c, g, ry, rx, P.muted, 0.25, "mer");
+  for (k = 0; k < 4; k++) {
+    ph = saw(t, 0.4, k * 0.25);
+    ringOn(c, g, ry, rx, cityU(k * 3), ph * g.r * 0.7 + 2, P.gold, 1 - ph, 1.4);
+  }
+  for (k = 0; k < 40; k++) {
+    a = t * 0.2 + rv(k) * TAU;
+    dot(c, g.x + Math.cos(a) * g.r * 1.2, g.y + Math.sin(a) * g.r * 1.2, 1.4, P.gold, 0.7);
+  }
+  outline(c, g, P.acc, 0.6);
+}
+
+/* ---------- the registry: number, title, filter kind, one-line caption ---------- */
+reg("Spinning dot globe", "Globe", fx101, "Land is a field of dots that turns slowly on its axis.");
+reg("Wireframe globe", "Globe", fx102, "Lines of longitude and latitude turn and tilt over a bare sphere.");
+reg("Globe with city pings", "Globe", fx103, "Rings ripple out from the centres of the made-up land, one after another.");
+reg("Globe tilt sweep", "Globe", fx104, "The globe rocks back and forth as it spins, so the poles swing into view.");
+reg("Latitude rings pulse", "Pulses", fx105, "Five circles of latitude brighten in turn over the globe.");
+reg("Meridian sweep", "Globe", fx106, "A bright line of longitude sweeps across the globe.");
+reg("Globe shell glow", "Globe", fx107, "A soft teal halo breathes around the sphere.");
+reg("Dot-matrix fade", "Globe", fx108, "Every dot on the sphere shimmers out of step with its neighbours.");
+reg("Orbiting moon ring", "Globe", fx109, "A gold ring tilts round the globe with a small moon on it.");
+reg("Night-side terminator", "Globe", fx110, "A shadow slides across the globe as if the sun were moving.");
+reg("Flat world drift", "Flat map", fx111, "The made-up land drifts sideways across a flat map.");
+reg("Flat grid pulse", "Flat map", fx112, "Each land cell pulses in a wave across a flat grid.");
+reg("Sea wave lines", "Flat map", fx113, "Wavy lines roll across the sea, drawn over faint land.");
+reg("Longitude scroll", "Flat map", fx114, "Lines of longitude slide across the map.");
+reg("Equator ping", "Pulses", fx115, "Rings expand from points along the dashed equator.");
+reg("Land shimmer", "Flat map", fx116, "The land flickers in a diagonal wave.");
+reg("Land draws on", "Flat map", fx117, "The land is drawn in row by row, with a gold line showing where the pen is.");
+reg("Time zone bands", "Flat map", fx118, "Vertical bands mark the hours, and a gold band moves through them.");
+reg("Day and night band", "Flat map", fx119, "A shaded half of the map moves round as the day passes.");
+reg("Wrap-around scroll", "Flat map", fx120, "The map scrolls and wraps at the edge, so the land carries on.");
+reg("Arc flight", "Routes", fx121, "Three arcs lift off the globe and small gold dots fly along them.");
+reg("Arc fan", "Routes", fx122, "Routes fan out from one point, each one growing in turn.");
+reg("Dashed route march", "Routes", fx123, "Dashed routes march along their lines.");
+reg("Route loop", "Routes", fx124, "A gold section of route runs round and round a single arc.");
+reg("Plane dots", "Routes", fx125, "A dot with a fading trail flies from one point to another.");
+reg("Multi-arc network", "Routes", fx126, "Twelve arcs link the centres of the made-up land at once.");
+reg("Satellite pass", "Globe", fx127, "A satellite circles the globe on a tilted orbit.");
+reg("Orbit trail", "Globe", fx128, "Three orbits leave fading trails over the sphere.");
+reg("Cloud drift over globe", "Particles", fx129, "Cloud dots drift over the globe, a little faster than the land turns.");
+reg("Cloud band sweep", "Particles", fx130, "A band of cloud dots slides across the flat map.");
+reg("Heat blob breathe", "Pulses", fx131, "Each patch of land glows and breathes at its own pace.");
+reg("Heat ripple", "Pulses", fx132, "A ripple of brightness runs north and south across the globe.");
+reg("Pulse ring from a point", "Pulses", fx133, "Three rings expand from one point on the flat map.");
+reg("Ripple across sphere", "Pulses", fx134, "Rings spread from one point on the globe as it turns.");
+reg("Compass rose", "Flat map", fx135, "A compass needle wobbles in the corner of the map.");
+reg("Zoom bar", "Flat map", fx136, "The map zooms in and out, and the label shows the zoom level.");
+reg("Grid zoom", "Flat map", fx137, "The grid zooms in from the centre, again and again.");
+reg("Zoom into a region", "Flat map", fx138, "The map zooms in on one spot and back out, with that spot marked.");
+reg("Latitude dots wave", "Pulses", fx139, "A grid of dots rises and falls in a wave; land dots are brighter.");
+reg("Shore pulse", "Pulses", fx140, "The edges of the made-up land pulse in gold.");
+reg("Particle globe swirl", "Particles", fx141, "Particles swirl over the globe at different speeds.");
+reg("Particle sea flow", "Particles", fx142, "Particles flow across the sea from left to right and wrap around.");
+reg("Star field", "Particles", fx143, "Stars twinkle and drift slowly past.");
+reg("Globe bounce", "Globe", fx144, "The globe bounces above its shadow.");
+reg("Flip card globe", "Globe", fx145, "The globe turns over like a card, dots on one side and wire on the other.");
+reg("Three globes in a row", "Globe", fx146, "Three small globes spin at different speeds.");
+reg("Lattice morph", "Flat map", fx147, "A sphere of dots slowly flattens into a flat map and back.");
+reg("Spiral world", "Globe", fx148, "A gold spiral wraps round the globe three times.");
+reg("Pinwheel of blobs", "Pulses", fx149, "Blobs of land turn round a gold centre like a pinwheel.");
+reg("Finale", "Globe", fx150, "A halo, a spinning globe, rings and sparkles together.");
+
+/* ---------- the page: tiles, filter, pause, theme, big view ---------- */
+var TILES = [], curCat = "All", last = 0, io = null;
+var grid = document.getElementById("grid");
+var countEl = document.getElementById("count");
+var emptyEl = document.getElementById("empty");
+var pauseBtn = document.getElementById("pause");
+var themeBtn = document.getElementById("theme");
+var big = document.getElementById("big");
+var bigcv = document.getElementById("bigcv");
+var bigClose = document.getElementById("bigclose");
+var bigTitle = document.getElementById("bigTitle");
+var bigNote = document.getElementById("bigNote");
+var bigRec = null, bigCx = null, bigW = 0, bigH = 0, bigDirty = true;
+
+/* keep a tile's canvas the width it is on screen, 4:3-ish (0.75 of width) */
+function sizeRec(rec) {
+  var w = rec.cv.clientWidth, h;
+  if (!w || w === rec.cw) return;
+  h = Math.round(w * 0.75);
+  rec.cw = w; rec.ch = h;
+  rec.cv.width = Math.round(w * DPR);
+  rec.cv.height = Math.round(h * DPR);
+  rec.dirty = true;
+}
+function sizeBig() {
+  var w = bigcv.clientWidth;
+  if (!w) return;
+  bigW = w; bigH = Math.round(w * 0.75);
+  bigcv.width = Math.round(bigW * DPR);
+  bigcv.height = Math.round(bigH * DPR);
+  bigCx = bigcv.getContext("2d");
+  bigDirty = true;
+}
+/* one effect, one frame. A broken effect only blanks its own tile. */
+function paint(c, w, h, fn) {
+  c.setTransform(DPR, 0, 0, DPR, 0, 0);
+  c.globalAlpha = 1; c.lineDashOffset = 0;
+  if (c.setLineDash) c.setLineDash([]);
+  c.fillStyle = P.bg; c.fillRect(0, 0, w, h);
+  try { fn(c, w, h, clock); } catch (err) { c.globalAlpha = 1; }
+  c.globalAlpha = 1;
+}
+function frame(now) {
+  var dt = last ? Math.min(0.05, (now - last) / 1000) : 0, i, rec;
+  last = now;
+  if (!paused) clock += dt;
+  for (i = 0; i < TILES.length; i++) {
+    rec = TILES[i];
+    if (rec.btn.hidden || !rec.vis) continue;
+    sizeRec(rec);
+    if (!rec.cw || (paused && !rec.dirty)) continue;
+    paint(rec.cx, rec.cw, rec.ch, rec.e.fn);
+    rec.dirty = false;
+  }
+  if (bigRec && (!paused || bigDirty)) {
+    paint(bigCx, bigW, bigH, bigRec.e.fn);
+    bigDirty = false;
+  }
+  requestAnimationFrame(frame);
+}
+
+function makeTile(e) {
+  var btn = document.createElement("button"), cv = document.createElement("canvas");
+  var cap = document.createElement("span"), num = document.createElement("span");
+  var txt = document.createElement("span"), name = document.createElement("span"), src = document.createElement("span");
+  var rec;
+  btn.type = "button";
+  btn.className = "tile";
+  btn.title = e.cap;
+  btn.setAttribute("aria-label", "#" + e.n + " " + e.title + ". Tap to view large.");
+  cv.setAttribute("aria-hidden", "true");
+  cap.className = "cap";
+  num.className = "num";
+  num.textContent = "#" + e.n;
+  txt.className = "capTxt";
+  name.className = "name";
+  name.textContent = e.title;
+  src.className = "src";
+  src.textContent = e.cat;
+  txt.appendChild(name); txt.appendChild(src);
+  cap.appendChild(num); cap.appendChild(txt);
+  btn.appendChild(cv); btn.appendChild(cap);
+  grid.appendChild(btn);
+  rec = { e: e, btn: btn, cv: cv, cx: cv.getContext("2d"), cw: 0, ch: 0, vis: !io, dirty: true };
+  btn._rec = rec;
+  btn.addEventListener("click", function () { openBig(rec); });
+  TILES.push(rec);
+  if (io) io.observe(btn);
+}
+
+function openBig(rec) {
+  bigRec = rec;
+  bigTitle.textContent = "#" + rec.e.n + "  " + rec.e.title;
+  bigNote.textContent = rec.e.cap + " Tap outside, or press Close, to go back.";
+  big.classList.add("open");
+  sizeBig();
+  bigClose.focus();
+}
+function closeBig() {
+  var rec = bigRec;
+  bigRec = null;
+  big.classList.remove("open");
+  if (rec) rec.btn.focus();
+}
+
+function applyFilter() {
+  var n = 0, i, rec, show;
+  for (i = 0; i < TILES.length; i++) {
+    rec = TILES[i];
+    show = curCat === "All" || rec.e.cat === curCat;
+    rec.btn.hidden = !show;
+    if (show) n++;
+  }
+  countEl.textContent = "Showing " + n + " of " + TILES.length;
+  emptyEl.style.display = n ? "none" : "block";
+}
+function pick(chip) {
+  var all = document.querySelectorAll(".chip"), k;
+  curCat = chip.getAttribute("data-cat");
+  for (k = 0; k < all.length; k++) all[k].setAttribute("aria-pressed", all[k] === chip ? "true" : "false");
+  applyFilter();
+}
+function updatePause() {
+  pauseBtn.textContent = paused ? "Play all" : "Pause all";
+  pauseBtn.setAttribute("aria-pressed", paused ? "true" : "false");
+}
+function markAllDirty() {
+  for (var i = 0; i < TILES.length; i++) TILES[i].dirty = true;
+  bigDirty = true;
+}
+function updateTheme() {
+  themeBtn.textContent = P.dark ? "Light mode" : "Dark mode";
+  themeBtn.setAttribute("aria-pressed", P.dark ? "true" : "false");
+}
+function applyTheme() {
+  refreshPal();
+  markAllDirty();
+  updateTheme();
+}
+
+/* ---------- start ---------- */
+DPR = Math.min(2, window.devicePixelRatio || 1);
+refreshPal();
+paused = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+if ("IntersectionObserver" in window) {
+  io = new IntersectionObserver(function (entries) {
+    for (var k = 0; k < entries.length; k++) entries[k].target._rec.vis = entries[k].isIntersecting;
+  }, { rootMargin: "120px 0px" });
+}
+for (var q = 0; q < FX.length; q++) makeTile(FX[q]);
+
+var chips = document.querySelectorAll(".chip");
+for (var ci = 0; ci < chips.length; ci++) {
+  (function (ch) { ch.addEventListener("click", function () { pick(ch); }); })(chips[ci]);
+}
+pauseBtn.addEventListener("click", function () { paused = !paused; updatePause(); });
+themeBtn.addEventListener("click", function () {
+  document.documentElement.setAttribute("data-hyv-theme", P.dark ? "light" : "dark");
+  applyTheme();
+});
+if (window.matchMedia) {
+  var mq = window.matchMedia("(prefers-color-scheme: dark)");
+  if (mq.addEventListener) mq.addEventListener("change", applyTheme);
+  else if (mq.addListener) mq.addListener(applyTheme);
+}
+bigClose.addEventListener("click", closeBig);
+big.addEventListener("click", function (ev) { if (ev.target === big) closeBig(); });
+document.addEventListener("keydown", function (ev) {
+  if (bigRec && (ev.key === "Escape" || ev.key === "Esc")) closeBig();
+});
+window.addEventListener("resize", function () { if (bigRec) sizeBig(); });
+
+applyFilter();
+updatePause();
+updateTheme();
+requestAnimationFrame(frame);
+
+})();
+</script>
+</body>
+</html>
